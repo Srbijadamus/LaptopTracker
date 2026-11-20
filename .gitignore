@@ -36,3 +36,6 @@ Tempemltest.txt
 *.ldf
 *.db
 backups/
+
+# Graphify knowledge graph output (not committed yet)
+graphify-out/
