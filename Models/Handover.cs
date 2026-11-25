@@ -11,5 +11,6 @@ namespace LaptopTracker.Models
         public DateTime Date { get; set; } = DateTime.UtcNow;
         public string? Signature { get; set; }
         public List<HandoverDevice> Devices { get; set; } = new();
+        public List<HandoverAttachment> Attachments { get; set; } = new();
     }
 }

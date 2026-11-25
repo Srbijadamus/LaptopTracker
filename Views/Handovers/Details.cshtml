@@ -2,6 +2,7 @@
 @using Microsoft.AspNetCore.Mvc.Localization
 @using LaptopTracker.Helpers
 @inject IViewLocalizer Localizer
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = Localizer["PageTitlePrefix"].Value + Model.Id;
     // Print change request: on paper the Work Order number is the large heading and "Übergabe #N"
@@ -132,6 +133,60 @@ tbody tr:last-child td{border-bottom:none}
                 <td class="muted">@(string.IsNullOrWhiteSpace(d.WorkOrder) ? string.Empty : d.WorkOrder)</td>
                 <td class="muted">@(string.IsNullOrWhiteSpace(d.Ritm) ? string.Empty : d.Ritm)</td>
                 <td class="muted">@d.DeviceType</td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Attachments -->
+    <div class="section">
+      <div class="section-title">@Localizer["SectionAttachments"]</div>
+
+      @{
+        var smtpConfigured = !string.IsNullOrWhiteSpace(Configuration["Smtp:Host"]);
+        var sharePointConfigured = !string.IsNullOrWhiteSpace(Configuration["SharePoint:SiteUrl"]);
+      }
+
+      <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+        <button type="button" class="btn-print" disabled="@(!smtpConfigured)" title="@(smtpConfigured ? null : Localizer["TooltipNotConfigured"].Value)">@Localizer["BtnSendEmail"]</button>
+        <button type="button" class="btn-print" disabled="@(!sharePointConfigured)" title="@(sharePointConfigured ? null : Localizer["TooltipNotConfigured"].Value)">@Localizer["BtnSaveSharePoint"]</button>
+      </div>
+
+      <form method="post" enctype="multipart/form-data" asp-action="UploadAttachment" asp-route-id="@Model.Id" style="margin-bottom:16px">
+        <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required />
+        <button type="submit" class="btn-print">@Localizer["BtnUpload"]</button>
+      </form>
+
+      <table>
+        <thead>
+          <tr>
+            <th>@Localizer["ColAttachmentName"]</th>
+            <th>@Localizer["ColAttachmentDate"]</th>
+            <th>@Localizer["ColAttachmentUser"]</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (!Model.Attachments.Any())
+          {
+            <tr><td colspan="4" style="padding:24px;text-align:center;color:var(--text-muted)">@Localizer["EmptyNoAttachments"]</td></tr>
+          }
+          else
+          {
+            @foreach (var a in Model.Attachments)
+            {
+              <tr>
+                <td>@a.OriginalFileName</td>
+                <td class="muted">@a.UploadedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                <td class="muted">@a.UploadedByKid</td>
+                <td style="text-align:right;white-space:nowrap">
+                  <a href="@Url.Action("DownloadAttachment", new { id = a.Id })" class="btn-back" style="margin-right:6px">@Localizer["BtnDownload"]</a>
+                  <form method="post" asp-action="DeleteAttachment" asp-route-id="@a.Id" style="display:inline">
+                    <button type="submit" class="btn-back">@Localizer["BtnDelete"]</button>
+                  </form>
+                </td>
               </tr>
             }
           }

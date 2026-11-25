@@ -29,6 +29,7 @@ namespace LaptopTracker.Data
         public DbSet<LoanerDevice> LoanerDevices { get; set; } = null!;
         public DbSet<Handover> Handovers { get; set; } = null!;
         public DbSet<HandoverDevice> HandoverDevices { get; set; } = null!;
+        public DbSet<HandoverAttachment> HandoverAttachments { get; set; } = null!;
         public DbSet<IdempotencyRecord> IdempotencyRecords { get; set; } = null!;
         public DbSet<AgentActionAudit> AgentActionAudits { get; set; } = null!;
         public DbSet<AuditLog> AuditLogs { get; set; } = null!;
@@ -74,6 +75,19 @@ namespace LaptopTracker.Data
                 .HasOne(hd => hd.Handover)
                 .WithMany(h => h.Devices)
                 .HasForeignKey(hd => hd.HandoverId);
+
+            modelBuilder.Entity<HandoverAttachment>()
+                .HasOne(a => a.Handover)
+                .WithMany(h => h.Attachments)
+                .HasForeignKey(a => a.HandoverId);
+            modelBuilder.Entity<HandoverAttachment>()
+                .Property(a => a.StoredFileName).HasMaxLength(256).IsRequired();
+            modelBuilder.Entity<HandoverAttachment>()
+                .Property(a => a.OriginalFileName).HasMaxLength(256).IsRequired();
+            modelBuilder.Entity<HandoverAttachment>()
+                .Property(a => a.ContentType).HasMaxLength(128).IsRequired();
+            modelBuilder.Entity<HandoverAttachment>()
+                .Property(a => a.UploadedByKid).HasMaxLength(32).IsRequired();
 
             modelBuilder.Entity<ReturnDevicePhoto>()
                 .HasOne(p => p.ReturnDevice)
@@ -175,7 +189,8 @@ namespace LaptopTracker.Data
         {
             nameof(ReturnDevice), nameof(LoanerDevice), nameof(WicStockDevice),
             nameof(ReturnDevicePhoto), nameof(WicStockDevicePhoto),
-            nameof(Handover), nameof(HandoverDevice)
+            nameof(Handover), nameof(HandoverDevice),
+            nameof(HandoverAttachment)
         };
 
         private static readonly HashSet<string> NeverAudit = new()

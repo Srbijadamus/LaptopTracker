@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using LaptopTracker.Data;
 using LaptopTracker.Models;
 using LaptopTracker.Services;
@@ -11,11 +12,13 @@ namespace LaptopTracker.Controllers
     {
         private readonly LaptopTrackerDbContext _context;
         private readonly ICurrentUser _currentUser;
+        private readonly IConfiguration _config;
 
-        public HandoversController(LaptopTrackerDbContext context, ICurrentUser currentUser)
+        public HandoversController(LaptopTrackerDbContext context, ICurrentUser currentUser, IConfiguration config)
         {
             _context = context;
             _currentUser = currentUser;
+            _config = config;
         }
 
         // GET /Handovers
@@ -153,6 +156,7 @@ namespace LaptopTracker.Controllers
         {
             var handover = await _context.Handovers
                 .Include(h => h.Devices)
+                .Include(h => h.Attachments)
                 .FirstOrDefaultAsync(h => h.Id == id);
             if (handover == null) return NotFound();
 
@@ -228,6 +232,119 @@ namespace LaptopTracker.Controllers
                     .ToListAsync();
             }
             return new List<DeviceSelectionInfo>();
+        }
+
+        // POST /Handovers/UploadAttachment/5  (multipart/form-data, field "file")
+        [HttpPost]
+        public async Task<IActionResult> UploadAttachment(int id, IFormFile? file)
+        {
+            var handover = await _context.Handovers.FindAsync(id);
+            if (handover == null) return NotFound();
+
+            if (file == null || file.Length == 0)
+            {
+                TempData["StatusMessage"] = "No file selected. / Keine Datei ausgewählt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+            if (ext is not (".pdf" or ".jpg" or ".jpeg" or ".png"))
+            {
+                TempData["StatusMessage"] = "Only PDF, JPG or PNG files are allowed. / Nur PDF-, JPG- oder PNG-Dateien sind erlaubt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            const long maxBytes = 20 * 1024 * 1024;
+            if (file.Length > maxBytes)
+            {
+                TempData["StatusMessage"] = "File exceeds the 20 MB limit. / Datei überschreitet das 20-MB-Limit.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var dir = _config["AttachmentStoragePath"];
+            if (string.IsNullOrWhiteSpace(dir))
+            {
+                TempData["StatusMessage"] = "Attachment storage is not configured. / Ablage für Anhänge ist nicht konfiguriert.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            Directory.CreateDirectory(dir);
+
+            var storedName = Guid.NewGuid().ToString("N") + ext;
+            var fullPath = Path.Combine(dir, storedName);
+            await using (var fs = new FileStream(fullPath, FileMode.Create))
+                await file.CopyToAsync(fs);
+
+            var mime = ext switch
+            {
+                ".pdf"            => "application/pdf",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".png"            => "image/png",
+                _                 => "application/octet-stream"
+            };
+
+            _context.HandoverAttachments.Add(new HandoverAttachment
+            {
+                HandoverId       = id,
+                StoredFileName   = storedName,
+                OriginalFileName = Path.GetFileName(file.FileName),
+                ContentType      = mime,
+                SizeBytes        = file.Length,
+                UploadedByKid    = _currentUser.Kid ?? "ANONYMOUS",
+                UploadedAt       = DateTime.UtcNow
+            });
+            await _context.SaveChangesAsync(); // engine logs the Create audit row
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        // GET /Handovers/DownloadAttachment/5
+        [HttpGet]
+        public async Task<IActionResult> DownloadAttachment(int id)
+        {
+            var attachment = await _context.HandoverAttachments.FindAsync(id);
+            if (attachment == null) return NotFound();
+
+            var dir = _config["AttachmentStoragePath"];
+            var fullPath = Path.Combine(dir ?? string.Empty, attachment.StoredFileName);
+            if (!System.IO.File.Exists(fullPath)) return NotFound();
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Kid         = _currentUser.Kid ?? "ANONYMOUS",
+                Action      = "AttachmentView",
+                EntityName  = nameof(HandoverAttachment),
+                EntityId    = id.ToString(),
+                EntityLabel = attachment.OriginalFileName,
+                Source      = "Web",
+                IpAddress   = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Route       = HttpContext.Request.Path.Value,
+                RequestId   = HttpContext.TraceIdentifier
+            });
+            await _context.SaveChangesAsync();
+
+            return PhysicalFile(fullPath, attachment.ContentType, attachment.OriginalFileName);
+        }
+
+        // POST /Handovers/DeleteAttachment/5
+        [HttpPost]
+        public async Task<IActionResult> DeleteAttachment(int id)
+        {
+            var attachment = await _context.HandoverAttachments.FindAsync(id);
+            if (attachment == null) return NotFound();
+
+            var dir = _config["AttachmentStoragePath"];
+            if (!string.IsNullOrWhiteSpace(dir) && !string.IsNullOrWhiteSpace(attachment.StoredFileName))
+            {
+                var fullPath = Path.Combine(dir, attachment.StoredFileName);
+                if (System.IO.File.Exists(fullPath)) System.IO.File.Delete(fullPath);
+            }
+
+            var handoverId = attachment.HandoverId;
+            _context.HandoverAttachments.Remove(attachment);
+            await _context.SaveChangesAsync(); // engine logs the HardDelete audit row
+
+            return RedirectToAction(nameof(Details), new { id = handoverId });
         }
 
         [HttpPost]

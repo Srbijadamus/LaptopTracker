@@ -228,6 +228,50 @@ namespace LaptopTracker.Migrations
                     b.ToTable("Handovers");
                 });
 
+            modelBuilder.Entity("LaptopTracker.Models.HandoverAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int>("HandoverId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UploadedByKid")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("HandoverId");
+
+                    b.ToTable("HandoverAttachments");
+                });
+
             modelBuilder.Entity("LaptopTracker.Models.HandoverDevice", b =>
                 {
                     b.Property<int>("Id")
@@ -701,6 +745,17 @@ namespace LaptopTracker.Migrations
                     b.ToTable("WicStockDevicePhotos");
                 });
 
+            modelBuilder.Entity("LaptopTracker.Models.HandoverAttachment", b =>
+                {
+                    b.HasOne("LaptopTracker.Models.Handover", "Handover")
+                        .WithMany("Attachments")
+                        .HasForeignKey("HandoverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Handover");
+                });
+
             modelBuilder.Entity("LaptopTracker.Models.HandoverDevice", b =>
                 {
                     b.HasOne("LaptopTracker.Models.Handover", "Handover")
@@ -757,6 +812,8 @@ namespace LaptopTracker.Migrations
 
             modelBuilder.Entity("LaptopTracker.Models.Handover", b =>
                 {
+                    b.Navigation("Attachments");
+
                     b.Navigation("Devices");
                 });
 

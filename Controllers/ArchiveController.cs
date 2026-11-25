@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using LaptopTracker.Data;
 using LaptopTracker.Models;
 using LaptopTracker.Services;
@@ -10,11 +11,13 @@ namespace LaptopTracker.Controllers
     {
         private readonly LaptopTrackerDbContext _context;
         private readonly ICurrentUser _currentUser;
+        private readonly IConfiguration _config;
 
-        public ArchiveController(LaptopTrackerDbContext context, ICurrentUser currentUser)
+        public ArchiveController(LaptopTrackerDbContext context, ICurrentUser currentUser, IConfiguration config)
         {
             _context = context;
             _currentUser = currentUser;
+            _config = config;
         }
 
         public async Task<IActionResult> Index()
@@ -116,7 +119,8 @@ namespace LaptopTracker.Controllers
         [HttpPost]
         public async Task<IActionResult> PurgeOld()
         {
-            var cutoff = DateTime.UtcNow.AddDays(-30);
+            var retentionDays = int.TryParse(_config["DocumentRetentionDays"], out var parsed) && parsed > 0 ? parsed : 180;
+            var cutoff = DateTime.UtcNow.AddDays(-retentionDays);
 
             var oldLoaners = await _context.LoanerDevices
                 .IgnoreQueryFilters()
@@ -134,13 +138,31 @@ namespace LaptopTracker.Controllers
                 .Where(d => d.IsDeleted && d.DeletedAt < cutoff)
                 .ToListAsync();
 
-            int total = oldLoaners.Count + oldReturns.Count + oldWic.Count;
+            var oldAttachments = await _context.HandoverAttachments
+                .Where(a => a.UploadedAt < cutoff)
+                .ToListAsync();
+
+            int total = oldLoaners.Count + oldReturns.Count + oldWic.Count + oldAttachments.Count;
 
             if (total > 0)
             {
                 _context.LoanerDevices.RemoveRange(oldLoaners);
                 _context.ReturnDevices.RemoveRange(oldReturns);
                 _context.WicStockDevices.RemoveRange(oldWic);
+
+                // Delete the attachment files from disk before removing the rows, so a purge
+                // never leaves orphaned documents behind.
+                var attachDir = _config["AttachmentStoragePath"];
+                foreach (var a in oldAttachments)
+                {
+                    if (!string.IsNullOrWhiteSpace(attachDir) && !string.IsNullOrWhiteSpace(a.StoredFileName))
+                    {
+                        var path = Path.Combine(attachDir, a.StoredFileName);
+                        if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
+                    }
+                }
+                _context.HandoverAttachments.RemoveRange(oldAttachments);
+
                 await _context.SaveChangesAsync();  // engine logs individual HardDelete rows
 
                 _context.AuditLogs.Add(new AuditLog
@@ -149,7 +171,7 @@ namespace LaptopTracker.Controllers
                     Action     = "PurgeOld",
                     EntityName = "BulkOp",
                     EntityId   = "",
-                    Changes    = $"{{\"purgedCount\":{total},\"cutoffDays\":30}}",
+                    Changes    = $"{{\"purgedCount\":{total},\"cutoffDays\":{retentionDays}}}",
                     Source     = "Web",
                     IpAddress  = HttpContext.Connection.RemoteIpAddress?.ToString(),
                     Route      = HttpContext.Request.Path.Value,
@@ -159,7 +181,7 @@ namespace LaptopTracker.Controllers
             }
 
             TempData["StatusMessage"] = total == 0
-                ? "No items eligible for purge (none older than 30 days). / Keine Einträge älter als 30 Tage vorhanden."
+                ? $"No items eligible for purge (none older than {retentionDays} days). / Keine Einträge älter als {retentionDays} Tage vorhanden."
                 : $"Permanently purged {total} item{(total == 1 ? "" : "s")}. / {total} {(total == 1 ? "Eintrag" : "Einträge")} endgültig gelöscht.";
 
             return RedirectToAction(nameof(Index));
