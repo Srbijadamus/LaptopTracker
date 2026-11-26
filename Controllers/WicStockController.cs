@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using LaptopTracker.Data;
@@ -10,10 +11,12 @@ namespace LaptopTracker.Controllers
     public class WicStockController : Controller
     {
         private readonly LaptopTrackerDbContext _context;
+        private readonly ICurrentUser _currentUser;
 
-        public WicStockController(LaptopTrackerDbContext context)
+        public WicStockController(LaptopTrackerDbContext context, ICurrentUser currentUser)
         {
             _context = context;
+            _currentUser = currentUser;
         }
 
         public async Task<IActionResult> Index(string? searchQuery, string? statusFilter, string? deviceTypeFilter, string? siteFilter, string? categoryFilter)
@@ -548,6 +551,99 @@ namespace LaptopTracker.Controllers
             var devices = await _context.WicStockDevices.Where(d => !d.IsDeleted).ToListAsync();
             foreach (var d in devices) { d.IsDeleted = true; d.DeletedAt = DateTime.UtcNow; }
             await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        // ── Bulk move to Returns ───────────────────────────────────────────────
+        // Reuses the same link-and-restore move as the single-device Edit form
+        // (CopyWicFieldsToReturn / CopyPhotosToReturn). A serial that already exists in
+        // active Returns is skipped, never duplicated.
+        [HttpPost]
+        public async Task<IActionResult> MoveToReturns(int[] ids)
+        {
+            if (ids == null || ids.Length == 0) return RedirectToAction(nameof(Index));
+            var idList = ids.ToList();
+            var devices = await _context.WicStockDevices
+                .Include(d => d.Photos)
+                .Where(d => idList.Contains(d.Id) && !d.IsDeleted)
+                .ToListAsync();
+
+            var skipped = new List<string>();
+            var seen    = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var moved   = 0;
+
+            foreach (var device in devices)
+            {
+                if (!seen.Add(device.SerialNumber)
+                    || await _context.ReturnDevices.AnyAsync(r => r.SerialNumber == device.SerialNumber))
+                {
+                    skipped.Add(device.SerialNumber);
+                    continue;
+                }
+
+                // Find the linked Returns row by link only (soft-deleted or active) — never by serial.
+                var returnDevice = device.ReturnDeviceId.HasValue
+                    ? await _context.ReturnDevices.IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(r => r.Id == device.ReturnDeviceId)
+                    : null;
+
+                if (returnDevice == null)
+                {
+                    returnDevice = new ReturnDevice
+                    {
+                        SerialNumber    = device.SerialNumber,
+                        DeviceType      = device.DeviceType,
+                        DeviceStateType = "Return",
+                        RITM            = device.RITM,
+                        Date            = device.Date,
+                        DeviceLocation  = device.DeviceLocation,
+                        Status          = ReturnDeviceStatus.PendingPickup
+                    };
+                    CopyWicFieldsToReturn(device, returnDevice);
+                    CopyPhotosToReturn(device, returnDevice);
+                    _context.ReturnDevices.Add(returnDevice);
+                    device.ReturnDevice = returnDevice;
+                }
+                else
+                {
+                    // Restore the exact linked counterpart and refresh it from the WIC source.
+                    returnDevice.IsDeleted       = false;
+                    returnDevice.DeletedAt       = null;
+                    returnDevice.SerialNumber    = device.SerialNumber;
+                    returnDevice.DeviceType      = device.DeviceType;
+                    returnDevice.DeviceStateType = "Return";
+                    returnDevice.RITM            = device.RITM;
+                    returnDevice.Date            = device.Date;
+                    returnDevice.DeviceLocation  = device.DeviceLocation;
+                    returnDevice.Status          = ReturnDeviceStatus.PendingPickup;
+                    CopyWicFieldsToReturn(device, returnDevice);
+                }
+
+                device.IsDeleted = true;
+                device.DeletedAt = DateTime.UtcNow;
+
+                _context.AuditLogs.Add(new AuditLog
+                {
+                    Kid         = _currentUser.Kid ?? "ANONYMOUS",
+                    Action      = "Moved",
+                    EntityName  = nameof(WicStockDevice),
+                    EntityId    = device.Id.ToString(),
+                    EntityLabel = device.SerialNumber,
+                    Source      = "Web",
+                    IpAddress   = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    Route       = HttpContext.Request.Path.Value,
+                    RequestId   = HttpContext.TraceIdentifier,
+                    Changes     = JsonSerializer.Serialize(new { from = "WicStock", to = "ReturnDevices", kid = device.KID })
+                });
+
+                moved++;
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["MoveMoved"]   = moved.ToString();
+            TempData["MoveSkipped"] = string.Join(", ", skipped);
+            TempData["MoveTarget"]  = "Returns";
             return RedirectToAction(nameof(Index));
         }
 

@@ -113,6 +113,10 @@
   <data name="BulkHandOver" xml:space="preserve"><value>Geräte übergeben</value></data>
   <data name="BulkExport" xml:space="preserve"><value>&#x2B07; Exportieren</value></data>
   <data name="BulkCopy" xml:space="preserve"><value>&#x1F4CB; Kopieren</value></data>
+  <data name="BulkMoveToWic" xml:space="preserve"><value>In WIC-Bestand verschieben</value></data>
+  <data name="MoveConfirmToWic" xml:space="preserve"><value>{0} Geräte in den WIC-Bestand verschieben?</value></data>
+  <data name="MoveDoneToWic" xml:space="preserve"><value>{0} Geräte in den WIC-Bestand verschoben.</value></data>
+  <data name="MoveSkipped" xml:space="preserve"><value>Übersprungen (bereits im WIC-Bestand)</value></data>
 
   <!-- Collected tab -->
   <data name="CollectedColCable" xml:space="preserve"><value>Kabel</value></data>

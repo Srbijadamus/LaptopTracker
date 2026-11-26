@@ -28,6 +28,10 @@
     if (!string.IsNullOrWhiteSpace(deviceTypeFilter))
         activeParts.Add(Localizer["ColType"].Value + " = " + deviceTypeFilter);
     var hasActiveFilter = activeParts.Count > 0;
+
+    var moveMovedStr = TempData["MoveMoved"] as string;
+    var moveSkipped  = TempData["MoveSkipped"] as string;
+    var moveTarget   = TempData["MoveTarget"] as string;
 }
 @section Styles {
 <style>
@@ -99,6 +103,7 @@ tbody tr:hover{background:var(--bg-hover)}
 .link-muted{color:var(--text-secondary);font-weight:600;font-size:13px;text-decoration:none}
 .link-muted:hover{color:var(--text-primary)}
 .actions-cell{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.status-msg{padding:10px 16px;background:var(--bg-panel);border:1px solid var(--accent);border-radius:8px;font-size:13px;color:var(--text-primary);margin-bottom:16px}
 </style>
 }
 
@@ -114,6 +119,17 @@ tbody tr:hover{background:var(--bg-hover)}
 </div>
 
 <div class="content">
+  @if (!string.IsNullOrWhiteSpace(moveMovedStr))
+  {
+    var moveDone = (moveTarget == "WicStock" ? Localizer["MoveDoneToWic"] : Localizer["MoveDoneToReturns"]).Value.Replace("{0}", moveMovedStr);
+    <div class="status-msg">
+      @moveDone
+      @if (!string.IsNullOrWhiteSpace(moveSkipped))
+      {
+        <span>@Localizer["MoveSkipped"].Value: @moveSkipped</span>
+      }
+    </div>
+  }
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
     <div style="display:flex;gap:4px">
       <a href="/ReturnDevices?tab=active" class="tab-btn @(activeTab == "active" ? "active" : "")" id="btn-active">@Localizer["TabActive"] <span class="tab-badge">@Model.Count</span></a>
@@ -245,6 +261,7 @@ tbody tr:hover{background:var(--bg-hover)}
       <input type="text" name="workOrder" id="bulkWorkOrder" class="bulk-input" placeholder="@Localizer["BulkWoPlaceholder"]" />
       <button type="button" class="bulk-apply" onclick="applyBulkWorkOrder()">@Localizer["BulkApply"]</button>
       <button type="button" class="bulk-apply" style="background:var(--bg-panel);color:var(--accent);border:1px solid var(--accent);" onclick="editSelected()">@Localizer["BulkEditSelected"]</button>
+      <button type="button" class="bulk-apply" style="background:#7c3aed;" onclick="moveToWicStock()">@Localizer["BulkMoveToWic"]</button>
       <button type="button" class="bulk-apply" style="background:#1a7f37;" onclick="handOverSelected()">@Localizer["BulkHandOver"]</button>
       <button type="button" class="bulk-apply" style="background:#0369a1;" onclick="exportSelected()">@Localizer["BulkExport"]</button>
       <button type="button" class="bulk-apply" style="background:#0f6c75;" onclick="copySelectedRitmSerial()">@Localizer["BulkCopy"]</button>
@@ -309,6 +326,7 @@ var d = collectedDevices[i];
 @section Scripts {
 <script>
 var _emailWarnMsg = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["EmailWarnMsg"].Value));
+var _moveToWicConfirm = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["MoveConfirmToWic"].Value));
 function confirmEmail() {
   return confirm(_emailWarnMsg);
 }
@@ -383,6 +401,14 @@ function handOverSelected() {
   if (checks.length === 0) { alert('No devices selected.'); return; }
   var url = '/Handovers/Create?source=ReturnDevices&' + Array.from(checks).map(function(c) { return 'ids=' + encodeURIComponent(c.value); }).join('&');
   window.location.href = url;
+}
+function moveToWicStock() {
+  var checks = getChecked();
+  if (checks.length === 0) { alert('No devices selected.'); return; }
+  if (!confirm(_moveToWicConfirm.replace('{0}', checks.length))) return;
+  var f = document.getElementById('bulkForm');
+  f.action = '/ReturnDevices/MoveToWicStock';
+  f.submit();
 }
 // Tabs are now plain links (?tab=active|collected) rendered server-side, so the active
 // tab is remembered per user and no client-side switchTab is needed.

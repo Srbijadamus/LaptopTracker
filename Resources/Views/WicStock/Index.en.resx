@@ -102,4 +102,8 @@
   <data name="BulkEditSelected" xml:space="preserve"><value>Edit Selected</value></data>
   <data name="BulkHandOver" xml:space="preserve"><value>Hand Over Devices</value></data>
   <data name="BtnAddDevice" xml:space="preserve"><value>+ Add Device</value></data>
+  <data name="BulkMoveToReturns" xml:space="preserve"><value>Move to Returns</value></data>
+  <data name="MoveConfirmToReturns" xml:space="preserve"><value>Move {0} devices to Returns?</value></data>
+  <data name="MoveDoneToReturns" xml:space="preserve"><value>Moved {0} devices to Returns.</value></data>
+  <data name="MoveSkipped" xml:space="preserve"><value>Skipped (already in Returns)</value></data>
 </root>

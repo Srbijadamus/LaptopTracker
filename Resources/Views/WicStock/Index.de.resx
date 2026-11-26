@@ -102,4 +102,8 @@
   <data name="BulkEditSelected" xml:space="preserve"><value>Auswahl bearbeiten</value></data>
   <data name="BulkHandOver" xml:space="preserve"><value>Geräte übergeben</value></data>
   <data name="BtnAddDevice" xml:space="preserve"><value>+ Gerät hinzufügen</value></data>
+  <data name="BulkMoveToReturns" xml:space="preserve"><value>In Rückgaben verschieben</value></data>
+  <data name="MoveConfirmToReturns" xml:space="preserve"><value>{0} Geräte in die Rückgaben verschieben?</value></data>
+  <data name="MoveDoneToReturns" xml:space="preserve"><value>{0} Geräte in die Rückgaben verschoben.</value></data>
+  <data name="MoveSkipped" xml:space="preserve"><value>Übersprungen (bereits in den Rückgaben)</value></data>
 </root>

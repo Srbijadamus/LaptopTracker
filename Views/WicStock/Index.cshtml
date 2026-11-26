@@ -25,6 +25,10 @@
     if (!string.IsNullOrWhiteSpace(deviceTypeFilter))
         activeParts.Add(Localizer["ColType"].Value + " = " + deviceTypeFilter);
     var hasActiveFilter = activeParts.Count > 0;
+
+    var moveMovedStr = TempData["MoveMoved"] as string;
+    var moveSkipped  = TempData["MoveSkipped"] as string;
+    var moveTarget   = TempData["MoveTarget"] as string;
 }
 @section Styles {
 <style>
@@ -88,6 +92,7 @@ tbody tr:hover{background:var(--bg-hover)}
 .row-menu-item:hover{background:var(--bg-hover)}
 .row-menu-item-danger{color:#c4314b}
 .row-menu-item-danger:hover{background:#c4314b;color:#fff}
+.status-msg{padding:10px 16px;background:var(--bg-panel);border:1px solid var(--accent);border-radius:8px;font-size:13px;color:var(--text-primary);margin-bottom:16px}
 </style>
 }
 
@@ -103,6 +108,17 @@ tbody tr:hover{background:var(--bg-hover)}
 </div>
 
 <div class="content">
+  @if (!string.IsNullOrWhiteSpace(moveMovedStr))
+  {
+    var moveDone = (moveTarget == "Returns" ? Localizer["MoveDoneToReturns"] : Localizer["MoveDoneToWic"]).Value.Replace("{0}", moveMovedStr);
+    <div class="status-msg">
+      @moveDone
+      @if (!string.IsNullOrWhiteSpace(moveSkipped))
+      {
+        <span>@Localizer["MoveSkipped"].Value: @moveSkipped</span>
+      }
+    </div>
+  }
   <div style="display:flex;justify-content:flex-end;margin-bottom:12px">
     <a href="/WicStock/Create" class="btn-primary">@Localizer["BtnAddDevice"]</a>
   </div>
@@ -237,6 +253,7 @@ tbody tr:hover{background:var(--bg-hover)}
   <div class="bulk-bar" id="bulkBar">
     <span class="bulk-count" id="bulkCount">0</span>
     <button type="button" class="bulk-edit" onclick="editSelected()">@Localizer["BulkEditSelected"]</button>
+    <button type="button" style="padding:10px 22px;background:#7c3aed;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;" onclick="moveToReturns()">@Localizer["BulkMoveToReturns"]</button>
     <button type="button" style="padding:10px 22px;background:#1a7f37;color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap;" onclick="handOverSelected()">@Localizer["BulkHandOver"]</button>
   </div>
 </div>
@@ -246,6 +263,7 @@ tbody tr:hover{background:var(--bg-hover)}
 var selectAll = document.getElementById('selectAll');
 var bulkBar   = document.getElementById('bulkBar');
 var bulkCount = document.getElementById('bulkCount');
+var _moveToReturnsConfirm = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["MoveConfirmToReturns"].Value));
 
 function getChecked() { return document.querySelectorAll('.row-check:checked'); }
 function getAllChecks() { return document.querySelectorAll('.row-check'); }
@@ -285,6 +303,23 @@ function handOverSelected() {
   if (checks.length === 0) { alert('No devices selected.'); return; }
   var url = '/Handovers/Create?source=WicStock&' + Array.from(checks).map(function(c) { return 'ids=' + encodeURIComponent(c.value); }).join('&');
   window.location.href = url;
+}
+function moveToReturns() {
+  var checks = getChecked();
+  if (checks.length === 0) { alert('No devices selected.'); return; }
+  if (!confirm(_moveToReturnsConfirm.replace('{0}', checks.length))) return;
+  var f = document.createElement('form');
+  f.method = 'post';
+  f.action = '/WicStock/MoveToReturns';
+  checks.forEach(function(c) {
+    var i = document.createElement('input');
+    i.type = 'hidden';
+    i.name = 'ids';
+    i.value = c.value;
+    f.appendChild(i);
+  });
+  document.body.appendChild(f);
+  f.submit();
 }
 
 // Row action dropdown: one menu per row, closes on outside click.

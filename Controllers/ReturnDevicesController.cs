@@ -671,6 +671,100 @@ namespace LaptopTracker.Controllers
             return RedirectToAction(nameof(Index));
         }
 
+        // ── Bulk move to WIC Stock ─────────────────────────────────────────────
+        // Reuses the same link-and-restore move as the single-device Edit form
+        // (CopyReturnFieldsToWic / CopyPhotosToWic). A serial that already exists in
+        // active WIC stock is skipped, never duplicated.
+        [HttpPost]
+        public async Task<IActionResult> MoveToWicStock(int[] ids)
+        {
+            if (ids == null || ids.Length == 0) return RedirectToAction(nameof(Index));
+            var idList = ids.ToList();
+            var devices = await _context.ReturnDevices
+                .Include(d => d.Photos)
+                .Where(d => idList.Contains(d.Id) && !d.IsDeleted)
+                .ToListAsync();
+
+            var skipped = new List<string>();
+            var seen    = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var moved   = 0;
+
+            foreach (var device in devices)
+            {
+                if (!seen.Add(device.SerialNumber)
+                    || await _context.WicStockDevices.AnyAsync(w => w.SerialNumber == device.SerialNumber))
+                {
+                    skipped.Add(device.SerialNumber);
+                    continue;
+                }
+
+                // Find the linked WIC counterpart (soft-deleted or active) by link only — never
+                // by serial. Restore and reuse it instead of creating a duplicate row.
+                var wicDevice = await _context.WicStockDevices
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(w => w.ReturnDeviceId == device.Id);
+
+                if (wicDevice == null)
+                {
+                    wicDevice = new WicStockDevice
+                    {
+                        SerialNumber    = device.SerialNumber,
+                        DeviceType      = device.DeviceType,
+                        DeviceStateType = "WIC Stock",
+                        RITM            = device.RITM,
+                        Date            = device.Date,
+                        DeviceLocation  = "In WIC",
+                        Status          = WicStockStatus.Available,
+                        ReturnDeviceId  = device.Id
+                    };
+                    CopyReturnFieldsToWic(device, wicDevice);
+                    CopyPhotosToWic(device, wicDevice);
+                    _context.WicStockDevices.Add(wicDevice);
+                }
+                else
+                {
+                    // Restore the exact linked counterpart and refresh shared fields from the
+                    // source. WIC-only data (Category, SwapRITM, availability) is left untouched.
+                    wicDevice.IsDeleted       = false;
+                    wicDevice.DeletedAt       = null;
+                    wicDevice.SerialNumber    = device.SerialNumber;
+                    wicDevice.DeviceType      = device.DeviceType;
+                    wicDevice.DeviceStateType = "WIC Stock";
+                    wicDevice.RITM            = device.RITM;
+                    wicDevice.Date            = device.Date;
+                    wicDevice.DeviceLocation  = "In WIC";
+                    wicDevice.Status          = WicStockStatus.Available;
+                    CopyReturnFieldsToWic(device, wicDevice);
+                }
+
+                device.IsDeleted = true;
+                device.DeletedAt = DateTime.UtcNow;
+
+                _context.AuditLogs.Add(new AuditLog
+                {
+                    Kid         = _currentUser.Kid ?? "ANONYMOUS",
+                    Action      = "Moved",
+                    EntityName  = nameof(ReturnDevice),
+                    EntityId    = device.Id.ToString(),
+                    EntityLabel = device.SerialNumber,
+                    Source      = "Web",
+                    IpAddress   = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    Route       = HttpContext.Request.Path.Value,
+                    RequestId   = HttpContext.TraceIdentifier,
+                    Changes     = JsonSerializer.Serialize(new { from = "ReturnDevices", to = "WicStock", kid = device.KID })
+                });
+
+                moved++;
+            }
+
+            await _context.SaveChangesAsync();
+
+            TempData["MoveMoved"]   = moved.ToString();
+            TempData["MoveSkipped"] = string.Join(", ", skipped);
+            TempData["MoveTarget"]  = "WicStock";
+            return RedirectToAction(nameof(Index));
+        }
+
         [HttpPost]
         public async Task<IActionResult> DeleteAll()
         {
