@@ -22,6 +22,7 @@ Thumbs.db
 
 # Secrets / connection strings (VAZNO!)
 appsettings.Development.json
+appsettings.*.local.json
 secrets.json
 
 # Production uploads — irreplaceable personal data, never commit
@@ -39,3 +40,7 @@ backups/
 
 # Graphify knowledge graph output (not committed yet)
 graphify-out/
+
+# Node / Python (future-proofing)
+node_modules/
+.venv/

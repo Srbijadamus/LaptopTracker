@@ -70,14 +70,12 @@
   <data name="EmptyNoSignature" xml:space="preserve"><value>Keine Unterschrift erfasst.</value></data>
   <data name="AltSignature" xml:space="preserve"><value>Unterschrift des Empfängers</value></data>
   <data name="SectionAttachments" xml:space="preserve"><value>Anhänge / Rhenus-Übergabeprotokoll</value></data>
-  <data name="BtnSendEmail" xml:space="preserve"><value>An meine E-Mail senden</value></data>
-  <data name="BtnSaveSharePoint" xml:space="preserve"><value>In SharePoint speichern</value></data>
   <data name="BtnUpload" xml:space="preserve"><value>Hochladen</value></data>
   <data name="BtnDownload" xml:space="preserve"><value>Herunterladen</value></data>
+  <data name="BtnDownloadAll" xml:space="preserve"><value>Alle herunterladen</value></data>
   <data name="BtnDelete" xml:space="preserve"><value>Löschen</value></data>
   <data name="ColAttachmentName" xml:space="preserve"><value>Name</value></data>
   <data name="ColAttachmentDate" xml:space="preserve"><value>Datum</value></data>
   <data name="ColAttachmentUser" xml:space="preserve"><value>Benutzer</value></data>
   <data name="EmptyNoAttachments" xml:space="preserve"><value>Keine Anhänge vorhanden.</value></data>
-  <data name="TooltipNotConfigured" xml:space="preserve"><value>Nicht konfiguriert</value></data>
 </root>

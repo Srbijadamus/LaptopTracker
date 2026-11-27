@@ -1,8 +1,8 @@
 @model LaptopTracker.Models.Handover
+@using System.Collections.Generic
 @using Microsoft.AspNetCore.Mvc.Localization
 @using LaptopTracker.Helpers
 @inject IViewLocalizer Localizer
-@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     ViewData["Title"] = Localizer["PageTitlePrefix"].Value + Model.Id;
     // Print change request: on paper the Work Order number is the large heading and "Übergabe #N"
@@ -81,6 +81,11 @@ tbody tr:last-child td{border-bottom:none}
       <a href="/Handovers" class="btn-back">@Localizer["BtnBack"]</a>
     </div>
 
+    @if (TempData["StatusMessage"] != null)
+    {
+      <div class="status-msg">@TempData["StatusMessage"]</div>
+    }
+
     <!-- Summary -->
     <div class="section">
       <div class="section-title">@Localizer["SectionDetails"]</div>
@@ -145,13 +150,11 @@ tbody tr:last-child td{border-bottom:none}
       <div class="section-title">@Localizer["SectionAttachments"]</div>
 
       @{
-        var smtpConfigured = !string.IsNullOrWhiteSpace(Configuration["Smtp:Host"]);
-        var sharePointConfigured = !string.IsNullOrWhiteSpace(Configuration["SharePoint:SiteUrl"]);
+        var deletableIds = ViewData["DeletableAttachmentIds"] as HashSet<int> ?? new HashSet<int>();
       }
 
       <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">
-        <button type="button" class="btn-print" disabled="@(!smtpConfigured)" title="@(smtpConfigured ? null : Localizer["TooltipNotConfigured"].Value)">@Localizer["BtnSendEmail"]</button>
-        <button type="button" class="btn-print" disabled="@(!sharePointConfigured)" title="@(sharePointConfigured ? null : Localizer["TooltipNotConfigured"].Value)">@Localizer["BtnSaveSharePoint"]</button>
+        <a href="@Url.Action("DownloadAll", new { id = Model.Id })" class="btn-print" style="text-decoration:none;display:inline-block">@Localizer["BtnDownloadAll"]</a>
       </div>
 
       <form method="post" enctype="multipart/form-data" asp-action="UploadAttachment" asp-route-id="@Model.Id" style="margin-bottom:16px">
@@ -183,9 +186,12 @@ tbody tr:last-child td{border-bottom:none}
                 <td class="muted">@a.UploadedByKid</td>
                 <td style="text-align:right;white-space:nowrap">
                   <a href="@Url.Action("DownloadAttachment", new { id = a.Id })" class="btn-back" style="margin-right:6px">@Localizer["BtnDownload"]</a>
-                  <form method="post" asp-action="DeleteAttachment" asp-route-id="@a.Id" style="display:inline">
-                    <button type="submit" class="btn-back">@Localizer["BtnDelete"]</button>
-                  </form>
+                  @if (deletableIds.Contains(a.Id))
+                  {
+                    <form method="post" asp-action="DeleteAttachment" asp-route-id="@a.Id" style="display:inline">
+                      <button type="submit" class="btn-back">@Localizer["BtnDelete"]</button>
+                    </form>
+                  }
                 </td>
               </tr>
             }

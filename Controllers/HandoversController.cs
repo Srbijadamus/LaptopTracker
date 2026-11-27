@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.IO.Compression;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -164,6 +165,14 @@ namespace LaptopTracker.Controllers
             // the live source row so a re-print still shows the Work Order; IgnoreQueryFilters finds
             // sources that were soft-deleted by the handover. A source that is gone stays empty.
             await FillMissingWorkOrdersAsync(handover.Devices);
+
+            // Only the uploader (within 24h) or an attachment admin may delete; the view uses this
+            // set to hide the delete button for everyone else.
+            ViewData["DeletableAttachmentIds"] = handover.Attachments
+                .Where(CanDeleteAttachment)
+                .Select(a => a.Id)
+                .ToHashSet();
+
             return View(handover);
         }
 
@@ -236,6 +245,7 @@ namespace LaptopTracker.Controllers
 
         // POST /Handovers/UploadAttachment/5  (multipart/form-data, field "file")
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> UploadAttachment(int id, IFormFile? file)
         {
             var handover = await _context.Handovers.FindAsync(id);
@@ -326,12 +336,38 @@ namespace LaptopTracker.Controllers
             return PhysicalFile(fullPath, attachment.ContentType, attachment.OriginalFileName);
         }
 
+        // A handover attachment is evidence: only its uploader (within 24h) or a Kid listed in
+        // "AttachmentAdminKids" may delete it. The same rule gates the delete button in the view.
+        private bool CanDeleteAttachment(HandoverAttachment a)
+        {
+            var kid = _currentUser.Kid;
+            if (string.IsNullOrEmpty(kid)) return false;
+
+            var admins = _config.GetSection("AttachmentAdminKids").GetChildren()
+                .Select(c => c.Value)
+                .Where(v => !string.IsNullOrEmpty(v))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            if (admins.Contains(kid)) return true;
+            return string.Equals(a.UploadedByKid, kid, StringComparison.OrdinalIgnoreCase)
+                && a.UploadedAt >= DateTime.UtcNow.AddHours(-24);
+        }
+
         // POST /Handovers/DeleteAttachment/5
         [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteAttachment(int id)
         {
             var attachment = await _context.HandoverAttachments.FindAsync(id);
             if (attachment == null) return NotFound();
+
+            if (!CanDeleteAttachment(attachment))
+                return new ContentResult
+                {
+                    StatusCode = 403,
+                    ContentType = "text/plain",
+                    Content = "Only the uploader (24h) or an admin can delete."
+                };
 
             var dir = _config["AttachmentStoragePath"];
             if (!string.IsNullOrWhiteSpace(dir) && !string.IsNullOrWhiteSpace(attachment.StoredFileName))
@@ -345,6 +381,99 @@ namespace LaptopTracker.Controllers
             await _context.SaveChangesAsync(); // engine logs the HardDelete audit row
 
             return RedirectToAction(nameof(Details), new { id = handoverId });
+        }
+
+        // GET /Handovers/DownloadAll/5 — ZIP with an HTML report + all attachments.
+        [HttpGet]
+        public async Task<IActionResult> DownloadAll(int id)
+        {
+            var handover = await _context.Handovers
+                .Include(h => h.Devices)
+                .Include(h => h.Attachments)
+                .FirstOrDefaultAsync(h => h.Id == id);
+            if (handover == null) return NotFound();
+
+            await FillMissingWorkOrdersAsync(handover.Devices);
+
+            var wo = LaptopTracker.Helpers.HandoverPrintHeading.WorkOrders(handover.Devices.Select(d => d.WorkOrder))
+                     ?? $"Handover{handover.Id}";
+            var safeWo = string.Concat(wo.Select(c => char.IsLetterOrDigit(c) ? c : '_'));
+            var zipName = $"Handover_{safeWo}_{handover.Date:yyyyMMdd}.zip";
+
+            var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            bool en = lang == "en";
+            string T(string de, string enStr) => en ? enStr : de;
+            string H(string? s) => System.Net.WebUtility.HtmlEncode(s ?? string.Empty);
+
+            var rows = new System.Text.StringBuilder();
+            foreach (var d in handover.Devices)
+            {
+                rows.Append("<tr>");
+                rows.Append($"<td style='padding:4px 12px 4px 0'>{H(d.SerialNumber)}</td>");
+                rows.Append($"<td style='padding:4px 12px 4px 0'>{H(d.WorkOrder)}</td>");
+                rows.Append($"<td style='padding:4px 12px 4px 0'>{H(d.Ritm)}</td>");
+                rows.Append("</tr>");
+            }
+
+            var signature = !string.IsNullOrWhiteSpace(handover.Signature)
+                ? $"<img src='{handover.Signature}' style='max-height:150px;border:1px solid #ccc;border-radius:4px;background:#fff' />"
+                : T("Keine Unterschrift erfasst.", "No signature captured.");
+
+            var html = "<!DOCTYPE html><html><head><meta charset='utf-8' /></head>" +
+                       $"<body style='font-family:Arial,Helvetica,sans-serif;color:#1a1a1a'>" +
+                       $"<h2>{T("Übergabe", "Handover")} {H(wo)}</h2>" +
+                       "<table style='font-size:14px'>" +
+                       $"<tr><td style='padding:4px 12px 4px 0;color:#666'>{T("Empfänger", "Recipient")}</td><td>{H(handover.Name)}</td></tr>" +
+                       $"<tr><td style='padding:4px 12px 4px 0;color:#666'>KID</td><td>{H(handover.Kid)}</td></tr>" +
+                       $"<tr><td style='padding:4px 12px 4px 0;color:#666'>{T("Standort", "Location")}</td><td>{H(handover.Location)}</td></tr>" +
+                       $"<tr><td style='padding:4px 12px 4px 0;color:#666'>{T("Datum", "Date")}</td><td>{handover.Date:dd/MM/yyyy HH:mm}</td></tr>" +
+                       "</table>" +
+                       "<table style='border-collapse:collapse;font-size:14px;margin-top:12px'>" +
+                       "<thead><tr>" +
+                       $"<th style='padding:6px 12px;border-bottom:1px solid #ccc;text-align:left'>{T("Seriennummer", "Serial Number")}</th>" +
+                       $"<th style='padding:6px 12px;border-bottom:1px solid #ccc;text-align:left'>{T("Work Order", "Work Order")}</th>" +
+                       $"<th style='padding:6px 12px;border-bottom:1px solid #ccc;text-align:left'>RITM</th>" +
+                       "</tr></thead><tbody>" + rows.ToString() + "</tbody></table>" +
+                       $"<h3 style='margin-top:16px'>{T("Unterschrift", "Signature")}</h3>{signature}" +
+                       "</body></html>";
+
+            using var ms = new MemoryStream();
+            using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                var htmlEntry = zip.CreateEntry($"Handover_{safeWo}.html");
+                using (var entryStream = htmlEntry.Open())
+                using (var writer = new StreamWriter(entryStream, System.Text.Encoding.UTF8))
+                    writer.Write(html);
+
+                var attachDir = _config["AttachmentStoragePath"];
+                foreach (var a in handover.Attachments)
+                {
+                    var fullPath = Path.Combine(attachDir ?? string.Empty, a.StoredFileName);
+                    if (!System.IO.File.Exists(fullPath)) continue;
+
+                    var entry = zip.CreateEntry(a.OriginalFileName);
+                    using var entryStream = entry.Open();
+                    using var fileStream = System.IO.File.OpenRead(fullPath);
+                    fileStream.CopyTo(entryStream);
+                }
+            }
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                Kid         = _currentUser.Kid ?? "ANONYMOUS",
+                Action      = "HandoverDownloadAll",
+                EntityName  = nameof(Handover),
+                EntityId    = id.ToString(),
+                EntityLabel = handover.Name,
+                Changes     = JsonSerializer.Serialize(new { zipName, attachmentCount = handover.Attachments.Count }),
+                Source      = "Web",
+                IpAddress   = HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Route       = HttpContext.Request.Path.Value,
+                RequestId   = HttpContext.TraceIdentifier
+            });
+            await _context.SaveChangesAsync();
+
+            return File(ms.ToArray(), "application/zip", zipName);
         }
 
         [HttpPost]
