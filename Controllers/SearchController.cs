@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using LaptopTracker.Data;
+using LaptopTracker.Helpers;
 
 namespace LaptopTracker.Controllers
 {
@@ -13,18 +14,36 @@ namespace LaptopTracker.Controllers
             _context = context;
         }
 
-        public async Task<IActionResult> Index(string? serialNumber)
+        public async Task<IActionResult> Index(string? serialNumber, string? leaseFilter)
         {
             ViewData["SerialNumber"] = serialNumber;
-            if (string.IsNullOrWhiteSpace(serialNumber)) return View();
+            ViewData["LeaseFilter"]  = leaseFilter;
+            if (string.IsNullOrWhiteSpace(serialNumber))
+            {
+                ViewData["LeaseCounts"] = new LeaseCounts();
+                return View();
+            }
 
             var sn = serialNumber.Trim().ToLower();
-            ViewData["ReturnResults"] = await _context.ReturnDevices
+            var returns = await _context.ReturnDevices
                 .Where(d => d.SerialNumber.ToLower() == sn).ToListAsync();
-            ViewData["WicResults"] = await _context.WicStockDevices
+            var wic = await _context.WicStockDevices
                 .Where(d => d.SerialNumber.ToLower() == sn).ToListAsync();
-            ViewData["LoanerResults"] = await _context.LoanerDevices
+            var loaners = await _context.LoanerDevices
                 .Where(d => d.SerialNumber.ToLower() == sn).ToListAsync();
+
+            // Counts across all searched rows; loaners carry no lease end and count as "not set".
+            ViewData["LeaseCounts"] = LeaseCounts.Compute(
+                returns.Select(d => d.LeaseEndDatePlanned)
+                    .Concat(wic.Select(d => d.LeaseEndDatePlanned))
+                    .Concat(loaners.Select(_ => (DateTime?)null)));
+
+            ViewData["ReturnResults"] = returns
+                .Where(d => DateTimeHelper.MatchesLeaseFilter(d.LeaseEndDatePlanned, leaseFilter)).ToList();
+            ViewData["WicResults"] = wic
+                .Where(d => DateTimeHelper.MatchesLeaseFilter(d.LeaseEndDatePlanned, leaseFilter)).ToList();
+            ViewData["LoanerResults"] = loaners
+                .Where(_ => DateTimeHelper.MatchesLeaseFilter(null, leaseFilter)).ToList();
 
             return View();
         }

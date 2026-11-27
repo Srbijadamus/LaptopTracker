@@ -10,12 +10,16 @@
     var workOrderFilter  = ViewData["HasWorkOrder"]     as string ?? "";
     var dateFrom         = ViewData["DateFrom"]         as string ?? "";
     var dateTo           = ViewData["DateTo"]           as string ?? "";
+    var leaseFilter      = ViewData["LeaseFilter"]      as string;
+    var leaseSort        = ViewData["LeaseSort"]        as string;
+    var leaseCounts      = ViewData["LeaseCounts"]      as LeaseCounts ?? new LeaseCounts();
     var allLocations   = ViewData["Locations"]   as List<string> ?? new List<string>();
     var allDeviceTypes = ViewData["DeviceTypes"] as List<string> ?? new List<string>();
     var collectedDevices = ViewData["CollectedDevices"] as List<LaptopTracker.Models.ReturnDevice> ?? new List<LaptopTracker.Models.ReturnDevice>();
     var anyFilter = !string.IsNullOrWhiteSpace(searchQuery) || !string.IsNullOrWhiteSpace(statusFilter)
         || !string.IsNullOrWhiteSpace(locationFilter) || !string.IsNullOrWhiteSpace(deviceTypeFilter)
-        || !string.IsNullOrEmpty(workOrderFilter) || !string.IsNullOrEmpty(dateFrom) || !string.IsNullOrEmpty(dateTo);
+        || !string.IsNullOrEmpty(workOrderFilter) || !string.IsNullOrEmpty(dateFrom) || !string.IsNullOrEmpty(dateTo)
+        || !string.IsNullOrWhiteSpace(leaseFilter);
 
     var activeTab = ViewData["ActiveTab"] as string;
     if (activeTab != "active" && activeTab != "collected") activeTab = "active";
@@ -27,7 +31,11 @@
         activeParts.Add(Localizer["ColLocation"].Value + " = " + locationFilter);
     if (!string.IsNullOrWhiteSpace(deviceTypeFilter))
         activeParts.Add(Localizer["ColType"].Value + " = " + deviceTypeFilter);
+    if (!string.IsNullOrWhiteSpace(leaseFilter))
+        activeParts.Add(Localizer["ColLeaseEnd"].Value + " = " + StatusLocalizer.GetLeaseFilter(leaseFilter, StatusLoc));
     var hasActiveFilter = activeParts.Count > 0;
+
+    string LeaseOpt(string key, int count) => StatusLoc[key].Value + " (" + count + ")";
 
     var moveMovedStr = TempData["MoveMoved"] as string;
     var moveSkipped  = TempData["MoveSkipped"] as string;
@@ -58,6 +66,8 @@ tbody tr:hover{background:var(--bg-hover)}
 .b-inwic{background:#f3f2f1;color:#323130}
 .b-yes{background:#d8f6e8;color:#0b633d}
 .b-no{background:#fde2c7;color:#8a4f00}
+.b-expired{background:#fde0e3;color:#8a1c2b}
+.b-leasesoon{background:#fff4d6;color:#755000}
 .muted{color:var(--text-muted);font-size:13px}
 .tabs{display:flex;gap:4px;margin-bottom:16px;border-bottom:2px solid var(--border);padding-bottom:0;align-items:center}
 .tab-btn{padding:10px 20px;border:none;background:transparent;font-size:14px;font-weight:600;color:var(--text-secondary);cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px;border-radius:8px 8px 0 0;transition:all 0.15s;text-decoration:none;display:inline-block}
@@ -88,6 +98,9 @@ tbody tr:hover{background:var(--bg-hover)}
 .filter-reset-btn{padding:8px 16px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
 .filter-reset-btn:hover{opacity:.9}
 .filter-select.filter-active{border-color:var(--accent);background:var(--accent-bg);font-weight:700}
+.filter-label{font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.04em;display:flex;align-items:center;white-space:nowrap}
+.lease-sort-link{color:inherit;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.lease-sort-link:hover{color:var(--accent)}
 .btn{padding:10px 20px;border-radius:10px;font-size:14px;font-weight:700;text-decoration:none;border:none;cursor:pointer;display:inline-block}
 .btn-primary{background:var(--accent);color:#fff}
 .btn-danger{background:#c4314b;color:#fff}
@@ -164,6 +177,14 @@ tbody tr:hover{background:var(--bg-hover)}
           <option value="@t" selected="@(deviceTypeFilter == t ? "selected" : null)">@t</option>
         }
       </select>
+      <label class="filter-label" for="leaseFilter">@Localizer["ColLeaseEnd"]</label>
+      <select id="leaseFilter" name="leaseFilter" class="filter-select @(string.IsNullOrWhiteSpace(leaseFilter) ? "" : "filter-active")" onchange="this.form.submit()">
+        <option value="">@LeaseOpt("LeaseFilter_All", leaseCounts.All)</option>
+        <option value="@DateTimeHelper.LeaseFilterExpired" selected="@(leaseFilter == DateTimeHelper.LeaseFilterExpired ? "selected" : null)">@LeaseOpt("LeaseFilter_Expired", leaseCounts.Expired)</option>
+        <option value="@DateTimeHelper.LeaseFilterEndsSoon" selected="@(leaseFilter == DateTimeHelper.LeaseFilterEndsSoon ? "selected" : null)">@LeaseOpt("LeaseFilter_EndsSoon", leaseCounts.EndsSoon)</option>
+        <option value="@DateTimeHelper.LeaseFilterValid" selected="@(leaseFilter == DateTimeHelper.LeaseFilterValid ? "selected" : null)">@LeaseOpt("LeaseFilter_Valid", leaseCounts.Valid)</option>
+        <option value="@DateTimeHelper.LeaseFilterNotSet" selected="@(leaseFilter == DateTimeHelper.LeaseFilterNotSet ? "selected" : null)">@LeaseOpt("LeaseFilter_NotSet", leaseCounts.NotSet)</option>
+      </select>
       <select name="hasWorkOrder" class="filter-select @(string.IsNullOrEmpty(workOrderFilter) ? "" : "filter-active")" onchange="this.form.submit()">
         <option value="" selected="@(workOrderFilter == "" ? "selected" : null)">@Localizer["FilterWoAll"]</option>
         <option value="true" selected="@(workOrderFilter == "true" ? "selected" : null)">@Localizer["FilterWoHas"]</option>
@@ -208,13 +229,14 @@ tbody tr:hover{background:var(--bg-hover)}
             <th>KID</th>
             <th>@Localizer["ColCharger"]</th>
             <th>@Localizer["ColPowerCable"]</th>
+            <th><a href="#" class="lease-sort-link" onclick="toggleLeaseSort(event)">@Localizer["ColLeaseEnd"] @(leaseSort == "asc" ? "▲" : leaseSort == "desc" ? "▼" : "↕")</a></th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           @if (!Model.Any())
           {
-            <tr class="empty"><td colspan="14">@Localizer["EmptyNoDevices"]@(anyFilter ? " " + Localizer["EmptyClearFilters"].Value : "")</td></tr>
+            <tr class="empty"><td colspan="15">@Localizer["EmptyNoDevices"]@(anyFilter ? " " + Localizer["EmptyClearFilters"].Value : "")</td></tr>
           }
           else
           {
@@ -237,6 +259,14 @@ tbody tr:hover{background:var(--bg-hover)}
                 <td class="muted">@(string.IsNullOrWhiteSpace(d.KID) ? "—" : d.KID)</td>
                 <td>@if (d.ChargerReturned != null) { <span class="@ChargerClass(d.ChargerReturned)">@StatusLocalizer.GetBool(d.ChargerReturned, StatusLoc)</span> } else { <span class="muted">—</span> }</td>
                 <td>@if (d.PowerCableReturned != null) { <span class="@ChargerClass(d.PowerCableReturned)">@StatusLocalizer.GetBool(d.PowerCableReturned, StatusLoc)</span> } else { <span class="muted">—</span> }</td>
+                <td class="muted">
+                  @(d.LeaseEndDatePlanned?.ToString("dd.MM.yyyy") ?? "—")
+                  @{ var leaseState = DateTimeHelper.ClassifyLease(d.LeaseEndDatePlanned); }
+                  @if (leaseState == LeaseStatus.Expired || leaseState == LeaseStatus.EndsSoon)
+                  {
+                    <span class="badge @StatusLocalizer.GetLeaseBadgeClass(leaseState)">@StatusLocalizer.GetLease(leaseState, StatusLoc)</span>
+                  }
+                </td>
                 <td>
                   <div class="actions-cell">
                     <a class="link-muted" href="/ReturnDevices/Edit/@d.Id">@Localizer["CellEdit"]</a>
@@ -282,11 +312,12 @@ tbody tr:hover{background:var(--bg-hover)}
   <th>@Localizer["ColWorkOrder"]</th>
   <th>@Localizer["ColCharger"]</th>
   <th>@Localizer["CollectedColCable"]</th>
+  <th><a href="#" class="lease-sort-link" onclick="toggleLeaseSort(event)">@Localizer["ColLeaseEnd"] @(leaseSort == "asc" ? "▲" : leaseSort == "desc" ? "▼" : "↕")</a></th>
   <th></th>
 </tr></thead>
 <tbody>
 @if (!collectedDevices.Any()) {
-<tr class="empty"><td colspan="11">@Localizer["CollectedEmpty"]</td></tr>
+<tr class="empty"><td colspan="12">@Localizer["CollectedEmpty"]</td></tr>
 } else {
 @for (int i = 0; i < collectedDevices.Count; i++) {
 var d = collectedDevices[i];
@@ -301,6 +332,14 @@ var d = collectedDevices[i];
 <td class="muted">@(string.IsNullOrWhiteSpace(d.WorkOrder) ? "-" : d.WorkOrder)</td>
 <td>@if(d.ChargerReturned==true){<span class="badge b-yes">@StatusLoc["Bool_Yes"]</span>}else{<span class="badge b-no">@StatusLoc["Bool_No"]</span>}</td>
 <td>@if(d.PowerCableReturned==true){<span class="badge b-yes">@StatusLoc["Bool_Yes"]</span>}else{<span class="badge b-no">@StatusLoc["Bool_No"]</span>}</td>
+<td class="muted">
+  @(d.LeaseEndDatePlanned?.ToString("dd.MM.yyyy") ?? "—")
+  @{ var leaseStateC = DateTimeHelper.ClassifyLease(d.LeaseEndDatePlanned); }
+  @if (leaseStateC == LeaseStatus.Expired || leaseStateC == LeaseStatus.EndsSoon)
+  {
+    <span class="badge @StatusLocalizer.GetLeaseBadgeClass(leaseStateC)">@StatusLocalizer.GetLease(leaseStateC, StatusLoc)</span>
+  }
+</td>
 <td>
   <div class="actions-cell">
     <a class="link-muted" href="/ReturnDevices/Edit/@d.Id">@Localizer["CellEdit"]</a>
@@ -327,6 +366,15 @@ var d = collectedDevices[i];
 <script>
 var _emailWarnMsg = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["EmailWarnMsg"].Value));
 var _moveToWicConfirm = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["MoveConfirmToWic"].Value));
+function toggleLeaseSort(e) {
+  e.preventDefault();
+  var url = new URL(window.location.href);
+  var cur = url.searchParams.get('leaseSort');
+  if (cur === 'asc') url.searchParams.set('leaseSort', 'desc');
+  else if (cur === 'desc') url.searchParams.delete('leaseSort');
+  else url.searchParams.set('leaseSort', 'asc');
+  window.location.href = url.toString();
+}
 function confirmEmail() {
   return confirm(_emailWarnMsg);
 }

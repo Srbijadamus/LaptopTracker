@@ -70,9 +70,16 @@
 
   <!-- Boolean accessory labels -->
   <data name="Lease_Expired" xml:space="preserve"><value>Lease expired</value></data>
-  <data name="Lease_EndsSoon" xml:space="preserve"><value>Lease ends soon</value></data>
+  <data name="Lease_EndsSoon" xml:space="preserve"><value>Ends soon</value></data>
   <data name="Bool_Yes" xml:space="preserve"><value>Yes</value></data>
   <data name="Bool_No" xml:space="preserve"><value>No</value></data>
+
+  <!-- Lease/DaaS End filter options -->
+  <data name="LeaseFilter_All" xml:space="preserve"><value>All</value></data>
+  <data name="LeaseFilter_Expired" xml:space="preserve"><value>Expired</value></data>
+  <data name="LeaseFilter_EndsSoon" xml:space="preserve"><value>Ends within 90 days</value></data>
+  <data name="LeaseFilter_Valid" xml:space="preserve"><value>Valid &gt; 90 days</value></data>
+  <data name="LeaseFilter_NotSet" xml:space="preserve"><value>Not set</value></data>
 
   <!-- Ideal Stock Overview -->
   <data name="Status_StockOk" xml:space="preserve"><value>OK</value></data>

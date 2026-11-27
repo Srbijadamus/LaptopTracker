@@ -93,6 +93,7 @@
   <data name="ColLocation" xml:space="preserve"><value>Location</value></data>
   <data name="ColCharger" xml:space="preserve"><value>Charger</value></data>
   <data name="ColPowerCable" xml:space="preserve"><value>Power Cable</value></data>
+  <data name="ColLeaseEnd" xml:space="preserve"><value>Lease/DaaS End</value></data>
 
   <!-- Empty states -->
   <data name="EmptyNoDevices" xml:space="preserve"><value>No return devices found.</value></data>

@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Http;
 namespace LaptopTracker.Helpers
 {
     /// <summary>
-    /// Remembers a list's dropdown filters (Status, Location/Site, Type, WIC, Category
-    /// and the Returns Active/Collected tab) per user (KID) and per list, so agents don't
+    /// Remembers a list's dropdown filters (Status, Location/Site, Type, WIC, Category,
+    /// Lease/DaaS End and the Returns Active/Collected tab) per user (KID) and per list, so agents don't
     /// have to re-set them every time they return to a list. Values are stored in a
     /// persistent 30-day cookie, keyed by list + KID so "Switch User" gives each user
     /// their own filters. Free-text search and date ranges are deliberately NOT
@@ -17,9 +17,9 @@ namespace LaptopTracker.Helpers
         private static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(30);
 
         public static readonly string[] ReturnDeviceDropdownKeys =
-            { "statusFilter", "locationFilter", "deviceTypeFilter" };
+            { "statusFilter", "locationFilter", "deviceTypeFilter", "leaseFilter" };
         public static readonly string[] WicStockDropdownKeys =
-            { "statusFilter", "siteFilter", "deviceTypeFilter", "categoryFilter" };
+            { "statusFilter", "siteFilter", "deviceTypeFilter", "categoryFilter", "leaseFilter" };
         public static readonly string[] LoanerDeviceDropdownKeys =
             { "statusFilter", "locationFilter", "deviceTypeFilter", "wicFilter" };
 

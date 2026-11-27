@@ -19,7 +19,7 @@ namespace LaptopTracker.Controllers
             _currentUser = currentUser;
         }
 
-        public async Task<IActionResult> Index(string? searchQuery, string? statusFilter, string? deviceTypeFilter, string? siteFilter, string? categoryFilter)
+        public async Task<IActionResult> Index(string? searchQuery, string? statusFilter, string? deviceTypeFilter, string? siteFilter, string? categoryFilter, string? leaseFilter, string? leaseSort)
         {
             var kid = HttpContext.Session.GetString(SessionCurrentUser.SessionKey);
 
@@ -35,6 +35,7 @@ namespace LaptopTracker.Controllers
             siteFilter       = dropdowns["siteFilter"];
             deviceTypeFilter = dropdowns["deviceTypeFilter"];
             categoryFilter   = dropdowns["categoryFilter"];
+            leaseFilter      = dropdowns["leaseFilter"];
 
             var query = _context.WicStockDevices.Where(d => !d.IsDeleted).AsQueryable();
 
@@ -88,8 +89,17 @@ namespace LaptopTracker.Controllers
             ViewData["SiteFilter"]       = siteFilter;
             ViewData["Categories"]       = WicCategories.ToList();
             ViewData["CategoryFilter"]   = categoryFilter;
+            ViewData["LeaseFilter"]      = leaseFilter;
+            ViewData["LeaseSort"]        = leaseSort;
 
-            return View(await query.OrderByDescending(d => d.Date).ToListAsync());
+            var devices = await query.OrderByDescending(d => d.Date).ToListAsync();
+            ViewData["LeaseCounts"] = LeaseCounts.Compute(devices.Select(d => d.LeaseEndDatePlanned));
+
+            var filtered = devices.Where(d => DateTimeHelper.MatchesLeaseFilter(d.LeaseEndDatePlanned, leaseFilter));
+            if (!string.IsNullOrWhiteSpace(leaseSort))
+                filtered = DateTimeHelper.OrderByLeaseEnd(filtered, d => d.LeaseEndDatePlanned, leaseSort);
+
+            return View(filtered.ToList());
         }
 
         private static readonly string[] WicStockStates = { "In WIC", "In Transit" };

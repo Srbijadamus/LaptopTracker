@@ -198,9 +198,9 @@
             <input type="date" name="LeaseEndDatePlanned"
                    value="@(Model.LeaseEndDatePlanned?.ToString("yyyy-MM-dd"))" />
             @{ var leaseState = DateTimeHelper.ClassifyLease(Model.LeaseEndDatePlanned); }
-            @if (leaseState != LeaseStatus.None)
+            @if (leaseState == LeaseStatus.Expired || leaseState == LeaseStatus.EndsSoon)
             {
-              <span class="badge @(leaseState == LeaseStatus.Expired ? "b-expired" : "b-leasesoon")" style="align-self:flex-start">@StatusLocalizer.GetLease(leaseState, StatusLoc)</span>
+              <span class="badge @StatusLocalizer.GetLeaseBadgeClass(leaseState)" style="align-self:flex-start">@StatusLocalizer.GetLease(leaseState, StatusLoc)</span>
             }
           </div>
 

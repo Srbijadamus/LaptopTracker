@@ -23,7 +23,7 @@ namespace LaptopTracker.Controllers
         }
 
         public async Task<IActionResult> Index(string? searchQuery, string? statusFilter, string? locationFilter,
-            string? deviceTypeFilter, string? hasWorkOrder, string? dateFrom, string? dateTo)
+            string? deviceTypeFilter, string? hasWorkOrder, string? dateFrom, string? dateTo, string? leaseFilter, string? leaseSort)
         {
             var kid = HttpContext.Session.GetString(SessionCurrentUser.SessionKey);
 
@@ -41,6 +41,7 @@ namespace LaptopTracker.Controllers
             statusFilter     = dropdowns["statusFilter"];
             locationFilter   = dropdowns["locationFilter"];
             deviceTypeFilter = dropdowns["deviceTypeFilter"];
+            leaseFilter      = dropdowns["leaseFilter"];
             var activeTab    = FilterMemory.ResolveTab(Request.Query, HttpContext, "ReturnDevices", kid);
 
             var query = _context.ReturnDevices.Where(d => !d.IsDeleted).AsQueryable();
@@ -100,8 +101,18 @@ namespace LaptopTracker.Controllers
             ViewData["DateFrom"]         = dateFrom;
             ViewData["DateTo"]           = dateTo;
             ViewData["ActiveTab"]        = activeTab;
+            ViewData["LeaseFilter"]      = leaseFilter;
+            ViewData["LeaseSort"]        = leaseSort;
 
             var allDevices = await query.OrderByDescending(d => d.Date).ToListAsync();
+            ViewData["LeaseCounts"] = LeaseCounts.Compute(allDevices.Select(d => d.LeaseEndDatePlanned));
+
+            allDevices = allDevices
+                .Where(d => DateTimeHelper.MatchesLeaseFilter(d.LeaseEndDatePlanned, leaseFilter))
+                .ToList();
+            if (!string.IsNullOrWhiteSpace(leaseSort))
+                allDevices = DateTimeHelper.OrderByLeaseEnd(allDevices, d => d.LeaseEndDatePlanned, leaseSort).ToList();
+
             var activeDevices   = allDevices.Where(d => d.Status != ReturnDeviceStatus.PickedUp && d.Status != ReturnDeviceStatus.HandedOver).ToList();
             var collectedDevices = allDevices.Where(d => d.Status == ReturnDeviceStatus.PickedUp).ToList();
             ViewData["CollectedDevices"] = collectedDevices;

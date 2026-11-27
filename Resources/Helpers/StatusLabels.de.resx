@@ -74,6 +74,13 @@
   <data name="Bool_Yes" xml:space="preserve"><value>Ja</value></data>
   <data name="Bool_No" xml:space="preserve"><value>Nein</value></data>
 
+  <!-- Lease/DaaS End filter options -->
+  <data name="LeaseFilter_All" xml:space="preserve"><value>Alle</value></data>
+  <data name="LeaseFilter_Expired" xml:space="preserve"><value>Abgelaufen</value></data>
+  <data name="LeaseFilter_EndsSoon" xml:space="preserve"><value>Endet in 90 Tagen</value></data>
+  <data name="LeaseFilter_Valid" xml:space="preserve"><value>Gültig &gt; 90 Tage</value></data>
+  <data name="LeaseFilter_NotSet" xml:space="preserve"><value>Nicht gesetzt</value></data>
+
   <!-- Ideal Stock Overview -->
   <data name="Status_StockOk" xml:space="preserve"><value>OK</value></data>
   <data name="Status_StockSurplus" xml:space="preserve"><value>Überbestand</value></data>

@@ -42,13 +42,33 @@ public static class StatusLocalizer
             _                     => status.ToString()
         };
 
-    // Informational lease indicator text; None has no label by design.
+    // Informational lease indicator text; None/Valid have no badge label by design.
     public static string GetLease(LeaseStatus status, IStringLocalizer<StatusLabels> loc) =>
         status switch
         {
             LeaseStatus.Expired  => loc["Lease_Expired"],
             LeaseStatus.EndsSoon => loc["Lease_EndsSoon"],
             _                    => ""
+        };
+
+    // Badge CSS class for the lease indicator; empty for states with no badge.
+    public static string GetLeaseBadgeClass(LeaseStatus status) =>
+        status switch
+        {
+            LeaseStatus.Expired  => "b-expired",
+            LeaseStatus.EndsSoon => "b-leasesoon",
+            _                    => ""
+        };
+
+    // Localized label for a Lease/DaaS End filter dropdown value.
+    public static string GetLeaseFilter(string? filter, IStringLocalizer<StatusLabels> loc) =>
+        filter switch
+        {
+            DateTimeHelper.LeaseFilterExpired  => loc["LeaseFilter_Expired"],
+            DateTimeHelper.LeaseFilterEndsSoon => loc["LeaseFilter_EndsSoon"],
+            DateTimeHelper.LeaseFilterValid    => loc["LeaseFilter_Valid"],
+            DateTimeHelper.LeaseFilterNotSet   => loc["LeaseFilter_NotSet"],
+            _                                  => ""
         };
 
     // DeviceLocation badge text — maps raw DB value to localized label

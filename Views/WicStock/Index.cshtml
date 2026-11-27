@@ -8,12 +8,16 @@
     var deviceTypeFilter = ViewData["DeviceTypeFilter"] as string;
     var siteFilter       = ViewData["SiteFilter"]       as string;
     var categoryFilter   = ViewData["CategoryFilter"]   as string;
+    var leaseFilter      = ViewData["LeaseFilter"]      as string;
+    var leaseSort        = ViewData["LeaseSort"]        as string;
+    var leaseCounts      = ViewData["LeaseCounts"]      as LeaseCounts ?? new LeaseCounts();
     var allDeviceTypes = ViewData["DeviceTypes"] as List<string> ?? new List<string>();
     var allSites       = ViewData["Sites"]       as List<string> ?? new List<string>();
     var allCategories  = ViewData["Categories"]  as List<string> ?? new List<string>();
     var anyFilter = !string.IsNullOrWhiteSpace(searchQuery) || !string.IsNullOrWhiteSpace(statusFilter)
         || !string.IsNullOrWhiteSpace(deviceTypeFilter)
-        || !string.IsNullOrWhiteSpace(siteFilter) || !string.IsNullOrWhiteSpace(categoryFilter);
+        || !string.IsNullOrWhiteSpace(siteFilter) || !string.IsNullOrWhiteSpace(categoryFilter)
+        || !string.IsNullOrWhiteSpace(leaseFilter);
 
     var activeParts = new List<string>();
     if (!string.IsNullOrWhiteSpace(statusFilter) && Enum.TryParse<LaptopTracker.Models.WicStockStatus>(statusFilter, out var stFilter))
@@ -24,7 +28,11 @@
         activeParts.Add(Localizer["ColCategory"].Value + " = " + (categoryFilter == "Re-imaged laptops" ? Localizer["CatReimaged"].Value : categoryFilter));
     if (!string.IsNullOrWhiteSpace(deviceTypeFilter))
         activeParts.Add(Localizer["ColType"].Value + " = " + deviceTypeFilter);
+    if (!string.IsNullOrWhiteSpace(leaseFilter))
+        activeParts.Add(Localizer["ColLeaseEnd"].Value + " = " + StatusLocalizer.GetLeaseFilter(leaseFilter, StatusLoc));
     var hasActiveFilter = activeParts.Count > 0;
+
+    string LeaseOpt(string key, int count) => StatusLoc[key].Value + " (" + count + ")";
 
     var moveMovedStr = TempData["MoveMoved"] as string;
     var moveSkipped  = TempData["MoveSkipped"] as string;
@@ -76,6 +84,9 @@ tbody tr:hover{background:var(--bg-hover)}
 .filter-reset-btn{padding:8px 16px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer;white-space:nowrap}
 .filter-reset-btn:hover{opacity:.9}
 .filter-select.filter-active{border-color:var(--accent);background:var(--accent-bg);font-weight:700}
+.filter-label{font-size:12px;font-weight:600;color:var(--text-secondary);text-transform:uppercase;letter-spacing:0.04em;display:flex;align-items:center;white-space:nowrap}
+.lease-sort-link{color:inherit;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.lease-sort-link:hover{color:var(--accent)}
 .btn-primary{padding:10px 20px;background:var(--accent);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:700;text-decoration:none;display:inline-block;cursor:pointer}
 .btn-row-del{padding:4px 10px;background:transparent;color:#c4314b;border:1px solid #c4314b;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
 .btn-row-del:hover{background:#c4314b;color:#fff}
@@ -155,6 +166,14 @@ tbody tr:hover{background:var(--bg-hover)}
           <option value="@t" selected="@(deviceTypeFilter == t ? "selected" : null)">@t</option>
         }
       </select>
+      <label class="filter-label" for="leaseFilter">@Localizer["ColLeaseEnd"]</label>
+      <select id="leaseFilter" name="leaseFilter" class="filter-select @(string.IsNullOrWhiteSpace(leaseFilter) ? "" : "filter-active")" onchange="this.form.submit()">
+        <option value="">@LeaseOpt("LeaseFilter_All", leaseCounts.All)</option>
+        <option value="@DateTimeHelper.LeaseFilterExpired" selected="@(leaseFilter == DateTimeHelper.LeaseFilterExpired ? "selected" : null)">@LeaseOpt("LeaseFilter_Expired", leaseCounts.Expired)</option>
+        <option value="@DateTimeHelper.LeaseFilterEndsSoon" selected="@(leaseFilter == DateTimeHelper.LeaseFilterEndsSoon ? "selected" : null)">@LeaseOpt("LeaseFilter_EndsSoon", leaseCounts.EndsSoon)</option>
+        <option value="@DateTimeHelper.LeaseFilterValid" selected="@(leaseFilter == DateTimeHelper.LeaseFilterValid ? "selected" : null)">@LeaseOpt("LeaseFilter_Valid", leaseCounts.Valid)</option>
+        <option value="@DateTimeHelper.LeaseFilterNotSet" selected="@(leaseFilter == DateTimeHelper.LeaseFilterNotSet ? "selected" : null)">@LeaseOpt("LeaseFilter_NotSet", leaseCounts.NotSet)</option>
+      </select>
       @if (anyFilter)
       {
         <a href="/WicStock?reset=1" class="clear-link">@Localizer["BtnResetFilters"]</a>
@@ -185,7 +204,7 @@ tbody tr:hover{background:var(--bg-hover)}
             <th>@Localizer["ColStatus"]</th>
             <th>@Localizer["ColSwapRITM"]</th>
             <th>@Localizer["ColCategory"]</th>
-            <th>@Localizer["ColLeaseEnd"]</th>
+            <th><a href="#" class="lease-sort-link" onclick="toggleLeaseSort(event)">@Localizer["ColLeaseEnd"] @(leaseSort == "asc" ? "▲" : leaseSort == "desc" ? "▼" : "↕")</a></th>
             <th></th>
           </tr>
         </thead>
@@ -222,9 +241,9 @@ tbody tr:hover{background:var(--bg-hover)}
                 <td class="muted">
                   @(d.LeaseEndDatePlanned?.ToString("dd.MM.yyyy") ?? "—")
                   @{ var leaseState = DateTimeHelper.ClassifyLease(d.LeaseEndDatePlanned); }
-                  @if (leaseState != LeaseStatus.None)
+                  @if (leaseState == LeaseStatus.Expired || leaseState == LeaseStatus.EndsSoon)
                   {
-                    <span class="badge @(leaseState == LeaseStatus.Expired ? "b-expired" : "b-leasesoon")">@StatusLocalizer.GetLease(leaseState, StatusLoc)</span>
+                    <span class="badge @StatusLocalizer.GetLeaseBadgeClass(leaseState)">@StatusLocalizer.GetLease(leaseState, StatusLoc)</span>
                   }
                 </td>
                 <td style="white-space:nowrap;text-align:right">
@@ -264,6 +283,16 @@ var selectAll = document.getElementById('selectAll');
 var bulkBar   = document.getElementById('bulkBar');
 var bulkCount = document.getElementById('bulkCount');
 var _moveToReturnsConfirm = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Localizer["MoveConfirmToReturns"].Value));
+
+function toggleLeaseSort(e) {
+  e.preventDefault();
+  var url = new URL(window.location.href);
+  var cur = url.searchParams.get('leaseSort');
+  if (cur === 'asc') url.searchParams.set('leaseSort', 'desc');
+  else if (cur === 'desc') url.searchParams.delete('leaseSort');
+  else url.searchParams.set('leaseSort', 'asc');
+  window.location.href = url.toString();
+}
 
 function getChecked() { return document.querySelectorAll('.row-check:checked'); }
 function getAllChecks() { return document.querySelectorAll('.row-check'); }
